@@ -717,6 +717,9 @@ class Hirschberg(NeedlemanWunsch):
         return mid2
 
 
+_AlignmentSpans = Tuple[Tuple[int, int], Tuple[int, int]]
+
+
 # Smith-Waterman algorithm (local alignment).
 class SmithWaterman(NeedlemanWunsch):
     def __init__(self,
@@ -767,7 +770,7 @@ class SmithWaterman(NeedlemanWunsch):
         score_matrix: np.ndarray,
         str1: Union[str, List[str]],
         str2: Union[str, List[str]],
-    ) -> Tuple[Union[str, List[str]], Union[str, List[str]]]:
+    ) -> Tuple[str, str]:
         """
         This function overrides the backtrack function of the NeedlemanWunsch class to get an optimal local alignment between two strings (or list of strings).
 
@@ -784,6 +787,15 @@ class SmithWaterman(NeedlemanWunsch):
             * On the other hand, the backtrack function used in the Needleman-Wunsch algorithm traces back through the entire score matrix, starting from the bottom-right corner, to determine the optimal alignment path. This is because the algorithm seeks to find the global alignment of two sequences, which means aligning them from the beginning to the end.
         """
 
+        alignment, _ = self._backtrack_with_spans(score_matrix, str1, str2)
+        return alignment
+
+    def _backtrack_with_spans(
+        self,
+        score_matrix: np.ndarray,
+        str1: Union[str, List[str]],
+        str2: Union[str, List[str]],
+    ) -> Tuple[Tuple[str, str], _AlignmentSpans]:
         # Initialize the aligned substrings.
         aligned_str1 = ""
         aligned_str2 = ""
@@ -791,6 +803,7 @@ class SmithWaterman(NeedlemanWunsch):
         # Get the position with the maximum score in the score matrix.
         # TODO(msuzgun): See if there is a faster way to get the position with the maximum score in the score matrix.
         i, j = np.unravel_index(np.argmax(score_matrix, axis=None), score_matrix.shape)
+        end1, end2 = int(i), int(j)
 
         # Backtrack the score matrix.
         while score_matrix[i, j] != 0:
@@ -822,8 +835,8 @@ class SmithWaterman(NeedlemanWunsch):
         aligned_str1 = aligned_str1[:-3]
         aligned_str2 = aligned_str2[:-3]
 
-        # Return the aligned substrings.
-        return aligned_str1, aligned_str2
+        spans = ((int(i), end1), (int(j), end2))
+        return (aligned_str1, aligned_str2), spans
     
 
     
@@ -833,7 +846,14 @@ class SmithWaterman(NeedlemanWunsch):
         str1: Union[str, List[str]],
         str2: Union[str, List[str]],
         return_score_matrix: bool = False,
-    ) -> Tuple[Union[str, List[str]], Union[str, List[str]]]:
+        *,
+        return_spans: bool = False,
+    ) -> Union[
+        Tuple[str, str],
+        Tuple[str, str, np.ndarray],
+        Tuple[str, str, _AlignmentSpans],
+        Tuple[str, str, np.ndarray, _AlignmentSpans],
+    ]:
         """
         This function overrides the get_alignment function of the NeedlemanWunsch class to get the alignment of two strings (or list of strings) by using the Smith-Waterman algorithm.
 
@@ -841,9 +861,14 @@ class SmithWaterman(NeedlemanWunsch):
             str1 (str or list of str): The first string (or list of strings).
             str2 (str or list of str): The second string (or list of strings).
             return_score_matrix (bool): Whether to return the score matrix (default: False)
+            return_spans (bool): Whether to return the spans in the original sequences (default: False).
 
         Returns:
-            The aligned strings as a tuple of two strings (or list of strings). If return_score_matrix is True, the score matrix is also returned.
+            The two aligned strings, followed by the score matrix if requested.
+            With ``return_spans=True``, the final item contains a ``(start, end)``
+            pair for each original sequence. Starts are included and ends are
+            excluded. Indices count characters for strings and elements for
+            lists. If the best score is zero, both spans are ``(0, 0)``.
 
         .. note::
             * The Smith-Waterman algorithm is a dynamic programming algorithm that finds the optimal local alignment between two strings (or list of strings).
@@ -877,7 +902,13 @@ class SmithWaterman(NeedlemanWunsch):
                 # Fill the score matrix.
                 score_matrix[i, j] = max_score
 
-        # Get the alignment.
+        if return_spans:
+            (aligned_str1, aligned_str2), spans = self._backtrack_with_spans(score_matrix, str1, str2)
+            if return_score_matrix:
+                return aligned_str1, aligned_str2, score_matrix, spans
+            return aligned_str1, aligned_str2, spans
+
+        # Keep using the public backtrack method for callers that override it.
         aligned_str1, aligned_str2 = self.backtrack(score_matrix, str1, str2)
 
         # Return the alignment and the score matrix.
