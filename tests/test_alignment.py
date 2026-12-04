@@ -322,6 +322,29 @@ class AlignmentTestCase(TestCase):
         self.assertEqual(aligned_str2, "C | T | A | T | C | G | G")
 
 
+    def test_smithwaterman_returns_spans_in_the_original_strings(self):
+        algorithm = SmithWaterman()
+        first, second, spans = algorithm.get_alignment("zzabcxx", "qabcw", return_spans=True)
+        self.assertEqual((first, second), ("a | b | c", "a | b | c"))
+        self.assertEqual(spans, ((2, 5), (1, 4)))
+
+    def test_smithwaterman_returns_token_spans_when_the_alignment_has_a_gap(self):
+        algorithm = SmithWaterman(match_weight=3, mismatch_weight=-5)
+        str1 = ["prefix", "a", "b", "c", "tail"]
+        str2 = ["pre", "a", "X", "b", "c", "other"]
+        first, second, matrix, spans = algorithm.get_alignment(
+            str1, str2, return_score_matrix=True, return_spans=True
+        )
+        self.assertEqual((first, second), ("a | - | b | c", "a | X | b | c"))
+        self.assertEqual(matrix.max(), 8)
+        self.assertEqual(spans, ((1, 4), (1, 5)))
+
+    def test_smithwaterman_returns_empty_spans_without_a_positive_alignment(self):
+        self.assertEqual(
+            SmithWaterman().get_alignment("hi", "xyz", return_spans=True),
+            ("", "", ((0, 0), (0, 0))),
+        )
+
     # Testing DTW
     def test_dtw(self):
         dtw = DTW()
