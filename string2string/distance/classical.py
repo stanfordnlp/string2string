@@ -12,7 +12,7 @@
 """
 
 # Import relevant libraries and dependencies
-from typing import List, Union, Dict, Tuple
+from typing import Hashable, List, Union, Dict, Tuple
 import numpy as np
 
 # Parent class for all the string algorithms implemented in this module
@@ -99,7 +99,7 @@ class LevenshteinEditDistance(StringAlgs):
             return len(str1) * self.delete_weight
 
         # Compute the mismatch
-        mismatch = 0.0 if str1[-1] == str2[-1] else self.substitute_weight
+        mismatch = self.match_weight if str1[-1] == str2[-1] else self.substitute_weight
 
         # Compute the Levenshtein edit distance
         return min(
@@ -139,7 +139,7 @@ class LevenshteinEditDistance(StringAlgs):
     def compute_memoization_helper(self,
         str1: Union[str, List[str]],
         str2: Union[str, List[str]],
-        memoization: Dict[Tuple[str, str], float],
+        memoization: Dict[Tuple[Hashable, Hashable], float],
     ) -> float:
         r"""
         This is a helper function that computes the Levenshtein edit distance between two strings (or lists of strings) using memoization.
@@ -163,22 +163,26 @@ class LevenshteinEditDistance(StringAlgs):
         elif len(str2) == 0:
             return len(str1) * self.delete_weight
 
-        # Check if the Levenshtein edit distance has already been computed
-        if (str1, str2) in memoization:
-            return memoization[(str1, str2)]
+        # Keep token boundaries in the cache key without hashing mutable lists.
+        key = (
+            tuple(str1) if isinstance(str1, list) else str1,
+            tuple(str2) if isinstance(str2, list) else str2,
+        )
+        if key in memoization:
+            return memoization[key]
 
         # Compute the mismatch
-        mismatch = 0.0 if str1[-1] == str2[-1] else self.substitute_weight
+        mismatch = self.match_weight if str1[-1] == str2[-1] else self.substitute_weight
 
         # Compute the Levenshtein edit distance
-        memoization[(str1, str2)] = min(
+        memoization[key] = min(
             self.compute_memoization_helper(str1[:-1], str2[:-1], memoization) + mismatch,
             self.compute_memoization_helper(str1[:-1], str2, memoization) + self.delete_weight,
             self.compute_memoization_helper(str1, str2[:-1], memoization) + self.insert_weight,
         )
 
         # Return the Levenshtein edit distance
-        return memoization[(str1, str2)]
+        return memoization[key]
 
 
     # Compute the Levenshtein edit distance between two strings using dynamic programming
@@ -199,8 +203,7 @@ class LevenshteinEditDistance(StringAlgs):
         .. note::
             * The solution presented here utilizes dynamic programming principles to compute the Levenshtein edit distance between two strings. 
             * This solution is also known as the Wagner-Fischer algorithm. [WF1974]_
-            * The time complexity of this dynamic-programming-based solution is :math:`\mathcal{O}(nm)`, and the space complexity is :math:`\mathcal{O}(nm)`, where n and m are the lengths of the two strings, respectively.
-            * However, by using only two rows of the distance matrix at a time, the space complexity of the dynamic programming solution can be reduced to :math:`\mathcal{O}(min(n, m))`.
+            * The time complexity is :math:`\mathcal{O}(nm)`. Keeping two rows along the shorter string uses :math:`\mathcal{O}(\min(n,m))` auxiliary space.
             * The time complexity cannot be made strongly subquadratic time unless SETH is false. [BI2015]_
             * Finally, we note that this solution can be extended to cases where each edit distance operation has a non-unit cost.
 
@@ -208,30 +211,28 @@ class LevenshteinEditDistance(StringAlgs):
             .. [BI2015] Backurs, A. and Indyk, P., 2015, June. Edit distance cannot be computed in strongly subquadratic time (unless SETH is false). In Proceedings of the forty-seventh annual ACM symposium on Theory of computing (pp. 51-58).
         """
         # Lengths of strings str1 and str2, respectively.
-        n = len(str1)
-        m = len(str2)
+        # Keep the shorter input on the column axis. Transposing the table
+        # also exchanges the cost of inserting and deleting a symbol.
+        insert, delete = self.insert_weight, self.delete_weight
+        if len(str2) > len(str1):
+            str1, str2 = str2, str1
+            insert, delete = delete, insert
 
-        # Initialize the distance matrix.
-        dist = np.zeros((n + 1, m + 1))
-        for i in range(1, n + 1):
-            dist[i, 0] = self.delete_weight * i
-        for j in range(1, m + 1):
-            dist[0, j] = self.insert_weight * j
+        if len(str2) == 0:
+            return np.float64(len(str1) * delete)
 
-        # Dynamic programming step, where each operation has a unit cost:
-        # d[i, j] := min(d[i-1, j-1] + mismatch(i, j), d[i-1, j] + 1, d[i, j-1] + 1),
-        # where mismatch(i, j) is 1 if str1[i] != str2[j] and 0 otherwise.
-        for i in range(1, n + 1):
-            for j in range(1, m + 1):
-                # Compute the minimum edit distance between str1[:i] and str2[:j].
-                dist[i, j] = min(
-                    dist[i-1, j-1] + (self.substitute_weight if str1[i-1] != str2[j-1] else self.match_weight),
-                    dist[i-1, j] + self.delete_weight, 
-                    dist[i, j-1] + self.insert_weight,
-                )
-
-        # Return the Levenshtein edit distance between str1 and str2.
-        return dist[n, m]
+        previous = [j * insert for j in range(len(str2) + 1)]
+        for i, left in enumerate(str1, start=1):
+            current = [i * delete]
+            for j, right in enumerate(str2, start=1):
+                cost = self.match_weight if left == right else self.substitute_weight
+                current.append(min(
+                    previous[j - 1] + cost,
+                    previous[j] + delete,
+                    current[-1] + insert,
+                ))
+            previous = current
+        return np.float64(previous[-1])
 
 
     # Compute the Levenshtein edit distance between two strings
