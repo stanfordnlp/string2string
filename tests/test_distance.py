@@ -76,6 +76,23 @@ class DistanceTestCase(TestCase):
         dist = weighted_edit_distance.compute("ttss", "stst")
         self.assertEqual(dist, 2.0)
 
+    def test_weighted_levenshtein_methods_agree(self):
+        distance = LevenshteinEditDistance(
+            match_weight=0.25, insert_weight=2.0, delete_weight=1.0, substitute_weight=1.5,
+        )
+        for method in ("recursive", "recursive-memoization", "dynamic-programming"):
+            for left, right, expected in [
+                ("aba", "aba", 0.75),
+                ("", "ab", 4.0),
+                ("ab", "", 2.0),
+                (["a", "bc"], ["ab", "c"], 3.0),
+                ("a", "ab", 2.25),
+                (["one", "two"], ["two"], 1.25),
+                (["one"], ["two"], 1.5),
+            ]:
+                with self.subTest(method=method, left=left, right=right):
+                    self.assertEqual(distance.compute(left, right, method=method), expected)
+
     def test_damerau_levenshtein_edit_distance_unit_operations(self):
         ## Case 1: Costs of insertion, deletion, substitution, and transposition are all 1.
         dameraulevenshteindist = DamerauLevenshteinDistance()
