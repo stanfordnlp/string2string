@@ -2,23 +2,12 @@
 This module contains a wrapper class for the sacreBLEU metric from https://github.com/mjpost/sacreBLEU.
 """
 
-from typing import Union, Optional, List, Dict
-from string2string.misc.default_tokenizer import Tokenizer
+from typing import Optional, List
 from sacrebleu import corpus_bleu
 
-# Pre-defined tokenizers for sacreBLEU
-# This list taken from https://github.com/mjpost/sacrebleu/blob/4f4124642c4eb0b7120e50119c669f0570a326a7/sacrebleu/metrics/bleu.py#L18
 ALLOWED_TOKENIZERS = {
-    'none': 'tokenizer_none.NoneTokenizer',
-    'zh': 'tokenizer_zh.TokenizerZh',
-    '13a': 'tokenizer_13a.Tokenizer13a',
-    'intl': 'tokenizer_intl.TokenizerV14International',
-    'char': 'tokenizer_char.TokenizerChar',
-    'ja-mecab': 'tokenizer_ja_mecab.TokenizerJaMecab',
-    'ko-mecab': 'tokenizer_ko_mecab.TokenizerKoMecab',
-    'spm': 'tokenizer_spm.TokenizerSPM',
-    'flores101': 'tokenizer_spm.Flores101Tokenizer',
-    'flores200': 'tokenizer_spm.Flores200Tokenizer',
+    'none', 'zh', '13a', 'intl', 'char', 'ja-mecab', 'ko-mecab',
+    'spm', 'flores101', 'flores200',
 }
 
 
@@ -40,7 +29,7 @@ class sacreBLEU:
         smooth_method: str = 'exp',
         smooth_value: Optional[float] = None,
         lowercase: bool = False,
-        tokenizer_name: Optional[str] = 'none',
+        tokenizer_name: str = '13a',
         use_effective_order: bool = False,
         return_only: List[str] = ['score', 'counts', 'totals', 'precisions', 'bp', 'sys_len', 'ref_len']
     ):
@@ -53,12 +42,12 @@ class sacreBLEU:
             smooth_method (str): The smoothing method. Default is "exp". Other options are "floor", "add-k" and "none".
             smooth_value (Optional[float]): The smoothing value for floor and add-k smoothing. Default is None.
             lowercase (bool): Whether to lowercase the text. Default is False.
-            tokenizer_name (str): The tokenizer name. Default is "none". Other options are "zh", "13a", "intl", "char", "ja-mecab", "ko-mecab", "spm", "flores101" and "flores200".
+            tokenizer_name (str): The tokenizer name. Default is "13a". Use "none" for pre-tokenized text. Other options are "zh", "intl", "char", "ja-mecab", "ko-mecab", "spm", "flores101" and "flores200".
             use_effective_order (bool): Whether to use the effective order. Default is False.
             return_only (Optional[List[str]]): The list of BLEU score components to return. Default is ['score', 'counts', 'totals', 'precisions', 'bp', 'sys_len', 'ref_len'].
 
         Returns:
-            Dict[str, float]: The BLEU score (between 0 and 1).
+            Dict[str, float]: The requested BLEU statistics, with the score on a 0–100 scale.
 
         Raises:
             ValueError: If the number of predictions does not match the number of references.
@@ -92,7 +81,7 @@ class sacreBLEU:
             smooth_value=smooth_value,
             lowercase=lowercase,
             use_effective_order=use_effective_order,
-            **(dict(tokenize=ALLOWED_TOKENIZERS[tokenizer_name]) if tokenizer_name != 'none' else {}),
+            tokenize=tokenizer_name,
         )
 
         # Get a summary of all the relevant BLEU score components

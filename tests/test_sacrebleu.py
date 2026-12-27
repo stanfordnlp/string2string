@@ -4,10 +4,28 @@ Unit tests for the sacreBLEU module.
 import unittest
 from unittest import TestCase
 
+from sacrebleu import corpus_bleu
 from string2string.metrics import sacreBLEU
 
 
 class SacreBLEUTestCase(TestCase):
+    def test_tokenizer_names(self):
+        candidates = ["Are we there yet?", "这里有一个例子。"]
+        references = [["Are we there yet ?", "Are you there ?"], ["这是一个例子。", "那里有一个例子。"]]
+        streams = [list(stream) for stream in zip(*references)]
+        metric = sacreBLEU()
+        for name in ("13a", "none", "char", "intl", "zh"):
+            with self.subTest(name=name):
+                result = metric.compute(candidates, references, tokenizer_name=name)
+                expected = corpus_bleu(candidates, streams, tokenize=name)
+                self.assertEqual(result, {key: getattr(expected, key) for key in result})
+
+        # Omitting the argument used to defer to SacreBLEU's default (13a).
+        self.assertEqual(metric.compute(candidates, references)["score"],
+                         corpus_bleu(candidates, streams).score)
+        with self.assertRaises(ValueError):
+            metric.compute(candidates, references, tokenizer_name="unknown")
+
     def test_sacrebleu(self):
         # Initialize the sacreBLEU metric
         sbleu = sacreBLEU()
